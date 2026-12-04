@@ -59,7 +59,6 @@ resource "azurerm_network_security_group" "lab" {
     destination_address_prefix = "*"
   }
 
-  # Aici scrii tu regula "allow-http"
   security_rule {
     name                       = "allow-http"
     priority                   = 101
@@ -71,11 +70,48 @@ resource "azurerm_network_security_group" "lab" {
     source_address_prefix      = "Internet"
     destination_address_prefix = "*"
   }
-
-
 }
 
 resource "azurerm_subnet_network_security_group_association" "lab" {
   subnet_id                 = azurerm_subnet.lab.id
   network_security_group_id = azurerm_network_security_group.lab.id
+}
+
+resource "azurerm_network_interface" "lab" {
+  name                = "nic-nginx-lab"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+
+  ip_configuration {
+    name                          = "internal"
+    subnet_id                     = azurerm_subnet.lab.id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.lab.id
+  }
+}
+
+resource "azurerm_linux_virtual_machine" "lab" {
+  name                  = "vm-nginx-lab"
+  location              = data.azurerm_resource_group.lab.location
+  resource_group_name   = data.azurerm_resource_group.lab.name
+  size                  = var.vm_size
+  admin_username        = "azureuser"
+  network_interface_ids = [azurerm_network_interface.lab.id]
+
+  admin_ssh_key {
+    username   = "azureuser"
+    public_key = file(pathexpand(var.ssh_public_key_path))
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
+  }
 }
