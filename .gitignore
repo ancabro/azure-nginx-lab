@@ -1,0 +1,18 @@
+# Terraform: providerii descărcați, state și planuri
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Valori locale ale variabilelor
+*.tfvars
+
+# Chei private
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Ansible
+*.retry
