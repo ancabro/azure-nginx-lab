@@ -16,8 +16,15 @@
         state: started
         enabled: true
 
-    - name: Publica pagina proprie
-      ansible.builtin.copy:
-        content: "<h1>Salut din Azure, configurat cu Ansible!</h1>\n"
+    - name: Genereaza pagina index.html din template
+      ansible.builtin.template:
+        src: templates/index.html.j2
         dest: /var/www/html/index.html
-        mode: "0644"
+        mode: '0644'
+      notify: Reincarca Nginx
+
+  handlers:
+    - name: Reincarca Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded          
