@@ -1,0 +1,23 @@
+---
+- name: Configureaza serverul web
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Instaleaza Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Porneste Nginx si activeaza-l la boot
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Publica pagina proprie
+      ansible.builtin.copy:
+        content: "<h1>Salut din Azure, configurat cu Ansible!</h1>\n"
+        dest: /var/www/html/index.html
+        mode: "0644"
