@@ -1,21 +1,25 @@
 variable "resource_group_name" {
-  description = "Numele Resource Group-ului existent, creat de sandbox"
+  description = "existing Resource Group-ului name"
   type        = string
 }
 
 variable "allowed_ssh_cidr" {
-  description = "Adresa IP, în format CIDR, de la care este permis SSH"
+  description = "IP address, CIDR format"
   type        = string
+  validation {
+    condition     = can(cidrhost(var.allowed_ssh_cidr, 0)) && endswith(var.allowed_ssh_cidr,"/32")
+    error_message = "It must to be a single IP address in CIDR format, for example 203.5.115.2/32"
+  }
 }
 
 variable "vm_size" {
-  description = "Dimensiunea mașinii virtuale"
+  description = "VM size"
   type        = string
   default     = "Standard_B1s"
 }
 
 variable "ssh_public_key_path" {
-  description = "Calea către cheia publică SSH"
+  description = "SSH public key path"
   type        = string
   default     = "~/.ssh/azure_nginx_lab.pub"
 }
