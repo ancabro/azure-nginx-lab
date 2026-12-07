@@ -5,6 +5,11 @@ terraform {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
+
+    }
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.0"
     }
   }
 }
@@ -114,4 +119,12 @@ resource "azurerm_linux_virtual_machine" "lab" {
     sku       = "server"
     version   = "latest"
   }
+}
+
+resource "local_file" "ansible_inventory" {
+  filename        = "${path.module}/../ansible/inventory.ini"
+  file_permission = "0644"
+  content = templatefile("${path.module}/inventory.tftpl", {
+    public_ip = azurerm_public_ip.lab.ip_address
+  })
 }
