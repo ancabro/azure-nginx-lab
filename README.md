@@ -78,9 +78,13 @@ Note the `public_ip_address` output.
 
 ### 5. Configure the server
 
-```bash
+
 `terraform apply` generates `inventory.ini` automatically from `terraform/inventory.tftpl`.
 
+```bash
+cd ../ansible
+```
+Connect once over SSH to accept the host key, then type `exit`:
 ```bash
 ssh -i ~/.ssh/azure_nginx_lab azureuser@<PUBLIC_IP>
 ```
