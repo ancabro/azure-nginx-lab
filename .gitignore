@@ -16,3 +16,4 @@ id_ed25519
 
 # Ansible
 *.retry
+ansible/inventory.ini
