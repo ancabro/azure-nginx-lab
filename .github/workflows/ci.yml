@@ -29,5 +29,5 @@ jobs:
         working-directory: ansible/
     steps:
       - uses: actions/checkout@v4
-      - run: pipx install --force ansible-core
+      - run: ansible --version
       - run: ansible-playbook nginx.yml --syntax-check
