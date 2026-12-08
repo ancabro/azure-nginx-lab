@@ -7,7 +7,7 @@ variable "allowed_ssh_cidr" {
   description = "IP address, CIDR format"
   type        = string
   validation {
-    condition     = can(cidrhost(var.allowed_ssh_cidr, 0)) && endswith(var.allowed_ssh_cidr, "/32")
+    condition     = can(cidrhost(var.allowed_ssh_cidr, 0)) && can(regex("^[0-9.]+/32$", var.allowed_ssh_cidr))
     error_message = "It must to be a single IP address in CIDR format, for example 203.5.115.2/32"
   }
 }
