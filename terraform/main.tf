@@ -40,7 +40,8 @@ resource "azurerm_subnet" "lab" {
 }
 
 resource "azurerm_public_ip" "lab" {
-  name                = "pip-nginx-lab"
+  count               = var.vm_count
+  name                = "pip-nginx-${count.index + 1}"
   location            = data.azurerm_resource_group.lab.location
   resource_group_name = data.azurerm_resource_group.lab.name
   allocation_method   = "Static"
@@ -83,7 +84,8 @@ resource "azurerm_subnet_network_security_group_association" "lab" {
 }
 
 resource "azurerm_network_interface" "lab" {
-  name                = "nic-nginx-lab"
+  count               = var.vm_count
+  name                = "nic-nginx-${count.index + 1}"
   location            = data.azurerm_resource_group.lab.location
   resource_group_name = data.azurerm_resource_group.lab.name
 
@@ -91,17 +93,18 @@ resource "azurerm_network_interface" "lab" {
     name                          = "internal"
     subnet_id                     = azurerm_subnet.lab.id
     private_ip_address_allocation = "Dynamic"
-    public_ip_address_id          = azurerm_public_ip.lab.id
+    public_ip_address_id          = azurerm_public_ip.lab[count.index].id
   }
 }
 
 resource "azurerm_linux_virtual_machine" "lab" {
-  name                  = "vm-nginx-lab"
+  count                 = var.vm_count
+  name                  = "vm-nginx-${count.index + 1}"
   location              = data.azurerm_resource_group.lab.location
   resource_group_name   = data.azurerm_resource_group.lab.name
   size                  = var.vm_size
   admin_username        = "azureuser"
-  network_interface_ids = [azurerm_network_interface.lab.id]
+  network_interface_ids = [azurerm_network_interface.lab[count.index].id]
 
   admin_ssh_key {
     username   = "azureuser"
@@ -125,6 +128,6 @@ resource "local_file" "ansible_inventory" {
   filename        = "${path.module}/../ansible/inventory.ini"
   file_permission = "0644"
   content = templatefile("${path.module}/inventory.tftpl", {
-    public_ip = azurerm_public_ip.lab.ip_address
+    public_ips = azurerm_public_ip.lab[*].ip_address
   })
 }
