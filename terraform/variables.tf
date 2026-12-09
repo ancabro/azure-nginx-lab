@@ -23,3 +23,9 @@ variable "ssh_public_key_path" {
   type        = string
   default     = "~/.ssh/azure_nginx_lab.pub"
 }
+
+variable "vm_count" {
+  description = "Number of web VMs"
+  type        = number
+  default     = 2
+}

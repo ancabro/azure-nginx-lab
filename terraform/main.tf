@@ -40,7 +40,8 @@ resource "azurerm_subnet" "lab" {
 }
 
 resource "azurerm_public_ip" "lab" {
-  name                = "pip-nginx-lab"
+  count               = var.vm_count
+  name                = "pip-nginx-${count.index + 1}"
   location            = data.azurerm_resource_group.lab.location
   resource_group_name = data.azurerm_resource_group.lab.name
   allocation_method   = "Static"
@@ -83,7 +84,8 @@ resource "azurerm_subnet_network_security_group_association" "lab" {
 }
 
 resource "azurerm_network_interface" "lab" {
-  name                = "nic-nginx-lab"
+  count               = var.vm_count
+  name                = "nic-nginx-${count.index + 1}"
   location            = data.azurerm_resource_group.lab.location
   resource_group_name = data.azurerm_resource_group.lab.name
 
@@ -91,17 +93,18 @@ resource "azurerm_network_interface" "lab" {
     name                          = "internal"
     subnet_id                     = azurerm_subnet.lab.id
     private_ip_address_allocation = "Dynamic"
-    public_ip_address_id          = azurerm_public_ip.lab.id
+    public_ip_address_id          = azurerm_public_ip.lab[count.index].id
   }
 }
 
 resource "azurerm_linux_virtual_machine" "lab" {
-  name                  = "vm-nginx-lab"
+  count                 = var.vm_count
+  name                  = "vm-nginx-${count.index + 1}"
   location              = data.azurerm_resource_group.lab.location
   resource_group_name   = data.azurerm_resource_group.lab.name
   size                  = var.vm_size
   admin_username        = "azureuser"
-  network_interface_ids = [azurerm_network_interface.lab.id]
+  network_interface_ids = [azurerm_network_interface.lab[count.index].id]
 
   admin_ssh_key {
     username   = "azureuser"
@@ -125,6 +128,57 @@ resource "local_file" "ansible_inventory" {
   filename        = "${path.module}/../ansible/inventory.ini"
   file_permission = "0644"
   content = templatefile("${path.module}/inventory.tftpl", {
-    public_ip = azurerm_public_ip.lab.ip_address
+    public_ips = azurerm_public_ip.lab[*].ip_address
   })
+}
+
+resource "azurerm_public_ip" "lb" {
+  name                = "pip-lb"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+
+resource "azurerm_lb" "lab" {
+  name                = "lb-nginx"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+  sku                 = "Standard"
+
+  frontend_ip_configuration {
+    name                 = "frontend"
+    public_ip_address_id = azurerm_public_ip.lb.id
+  }
+}
+
+resource "azurerm_lb_backend_address_pool" "lab" {
+  name            = "backend-pool"
+  loadbalancer_id = azurerm_lb.lab.id
+}
+
+resource "azurerm_network_interface_backend_address_pool_association" "lab" {
+  count                   = var.vm_count
+  network_interface_id    = azurerm_network_interface.lab[count.index].id
+  ip_configuration_name   = "internal"
+  backend_address_pool_id = azurerm_lb_backend_address_pool.lab.id
+}
+
+resource "azurerm_lb_probe" "lab" {
+  name            = "http-probe"
+  loadbalancer_id = azurerm_lb.lab.id
+  protocol        = "Http"
+  port            = 80
+  request_path    = "/"
+}
+
+resource "azurerm_lb_rule" "lab" {
+  name                           = "http-rule"
+  loadbalancer_id                = azurerm_lb.lab.id
+  protocol                       = "Tcp"
+  frontend_port                  = 80
+  backend_port                   = 80
+  frontend_ip_configuration_name = "frontend"
+  backend_address_pool_ids       = [azurerm_lb_backend_address_pool.lab.id]
+  probe_id                       = azurerm_lb_probe.lab.id
 }
