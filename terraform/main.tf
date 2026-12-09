@@ -131,3 +131,35 @@ resource "local_file" "ansible_inventory" {
     public_ips = azurerm_public_ip.lab[*].ip_address
   })
 }
+
+resource "azurerm_public_ip" "lb" {
+  name                = "pip-lb"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+
+resource "azurerm_lb" "lab" {
+  name                = "lb-nginx"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+  sku                 = "Standard"
+
+  frontend_ip_configuration {
+    name                 = "frontend"
+    public_ip_address_id = azurerm_public_ip.lb.id
+  }
+}
+
+resource "azurerm_lb_backend_address_pool" "lab" {
+  name            = "backend-pool"
+  loadbalancer_id = azurerm_lb.lab.id
+}
+
+resource "azurerm_network_interface_backend_address_pool_association" "lab" {
+  count                   = var.vm_count
+  network_interface_id    = azurerm_network_interface.lab[count.index].id
+  ip_configuration_name   = "internal"
+  backend_address_pool_id = azurerm_lb_backend_address_pool.lab.id
+}
