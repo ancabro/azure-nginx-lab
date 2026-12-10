@@ -227,3 +227,37 @@ resource "azurerm_monitor_diagnostic_setting" "lb" {
   }
 }
 
+
+resource "azurerm_monitor_action_group" "lab" {
+  name                = "ag-nginx-lab"
+  resource_group_name = data.azurerm_resource_group.lab.name
+  short_name          = "nginxlab"
+
+  email_receiver {
+    name          = "owner"
+    email_address = var.alert_email
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "cpu" {
+  count               = var.vm_count
+  name                = "alert-cpu-vm-${count.index + 1}"
+  resource_group_name = data.azurerm_resource_group.lab.name
+  scopes              = [azurerm_linux_virtual_machine.lab[count.index].id]
+  severity            = 2
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+
+  criteria {
+    metric_namespace = "Microsoft.Compute/virtualMachines"
+    metric_name      = "Percentage CPU"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 80
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.lab.id
+  }
+}
+
