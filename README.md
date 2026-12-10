@@ -173,7 +173,7 @@ az monitor metrics alert list --resource-group <RESOURCE_GROUP_NAME> -o table
 az monitor action-group list --resource-group <RESOURCE_GROUP_NAME> -o table
 ```
 
-Metrics take a few minutes to appear in the workspace. The alerts are enabled, and each one evaluates the average CPU of one VM every 5 minutes over a 15-minute window.
+Metrics take a few minutes to appear in the workspace. Each alert evaluates the average CPU of one VM every 5 minutes over a 15-minute window.
 
 ### 9. Clean up
 
