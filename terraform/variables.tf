@@ -29,3 +29,9 @@ variable "vm_count" {
   type        = number
   default     = 2
 }
+
+variable "alert_email" {
+  description = "E-mail address that receives alerts"
+  type        = string
+  sensitive   = true
+}
