@@ -23,6 +23,10 @@ Virtual Network 10.0.0.0/16
 
 Storage Account (Standard, LRS, TLS 1.2, no public blobs)
  └── Blob container "web-content" (private)
+
+Monitoring
+ ├── Log Analytics workspace  <── load balancer metrics (diagnostic setting)
+ └── Action group (e-mail)    <── one CPU alert per VM (average > 80%)
 ```
 
 The NSG is associated with the subnet. The number of VMs is set by the `vm_count` variable (default 2), using Terraform `count`. The storage account name must be unique worldwide, so Terraform adds a random 6-character suffix (`stnginx<suffix>`).
@@ -55,6 +59,7 @@ You also need an Azure subscription with an **existing Resource Group**. This pr
 | `vm_count` | number of web VMs | `2` |
 | `vm_size` | VM size | `Standard_B1s` |
 | `ssh_public_key_path` | public key installed on the VMs | `~/.ssh/azure_nginx_lab.pub` |
+| `alert_email` | e-mail address that receives alerts (marked `sensitive`) | none |
 
 ## How to run
 
@@ -81,6 +86,7 @@ Create `terraform/terraform.tfvars` (ignored by Git):
 ```hcl
 resource_group_name = "<RESOURCE_GROUP_NAME>"
 allowed_ssh_cidr    = "<YOUR_PUBLIC_IP>/32"
+alert_email         = "<YOUR_EMAIL>"
 ```
 
 If you use a VPN, keep it in the same state (on or off) for the whole session: the IP that Azure sees must match this value.
@@ -157,7 +163,19 @@ az storage blob generate-sas --account-name <STORAGE_ACCOUNT> --container-name w
 
 Treat the SAS URL as a secret until it expires: do not commit or share it. Delete the test file when you are done.
 
-### 8. Clean up
+### 8. Verify monitoring
+
+The load balancer sends its metrics to the Log Analytics workspace, and every VM has a CPU alert that notifies the action group.
+
+```bash
+az monitor diagnostic-settings list --resource <LB_RESOURCE_ID> -o table
+az monitor metrics alert list --resource-group <RESOURCE_GROUP_NAME> -o table
+az monitor action-group list --resource-group <RESOURCE_GROUP_NAME> -o table
+```
+
+Metrics take a few minutes to appear in the workspace. Each alert evaluates the average CPU of one VM every 5 minutes over a 15-minute window.
+
+### 9. Clean up
 
 ```bash
 cd ../terraform
@@ -182,6 +200,7 @@ It does not run `plan` or `apply` and does not connect to Azure, so it needs no 
 - State files, saved plans, `terraform.tfvars` and the real inventory are not committed.
 - HTTP (port 80) is open to the Internet on purpose, because this is a web server.
 - Host key checking stays enabled in Ansible.
+- The alert e-mail address is a `sensitive` variable kept in `terraform.tfvars`, so it is never committed.
 - The storage account refuses anonymous access to blobs (`allow_nested_items_to_be_public = false`), requires TLS 1.2 or newer, and the container is private.
 
 **Known limitations:**
@@ -190,6 +209,7 @@ It does not run `plan` or `apply` and does not connect to Azure, so it needs no 
 - Every VM also has its own public IP, only to keep SSH and Ansible simple. A production setup would remove them and use Azure Bastion or load balancer NAT rules.
 - A VPN exit IP is usually shared with other users, so a `/32` rule for it is less restrictive than it looks.
 - State is stored locally, so it is not suitable for teamwork. A remote backend with locking (for example Azure Storage) would be needed.
+- Monitoring is basic: only load balancer metrics are collected, and there is a single alert type (CPU). There are no VM logs, no memory or disk alerts, and no backup yet.
 - The storage account uses LRS replication (copies in one datacenter only) and is reachable from the Internet over HTTPS. Access in this lab uses the account key and SAS links; a production setup would use Microsoft Entra ID with RBAC roles and restrict the network with a firewall or private endpoint.
 
 ## Troubleshooting: SSH connection timed out
