@@ -1,6 +1,6 @@
 # Azure Nginx Lab
 
-A small portfolio project: **Terraform** creates the infrastructure in Azure, **Ansible** installs and configures **Nginx** on Linux VMs behind an Azure **Load Balancer**, and **Git** tracks every change.
+A small portfolio project: **Terraform** creates the infrastructure in Azure, **Ansible** installs and configures **Nginx** on Linux VMs behind an Azure **Load Balancer**, and **Git** tracks every change. The project also creates a private **Blob Storage** container.
 
 ## Architecture
 
@@ -20,14 +20,17 @@ All VMs sit in one subnet, protected by an NSG
 
 Virtual Network 10.0.0.0/16
  └── Subnet 10.0.1.0/24
+
+Storage Account (Standard, LRS, TLS 1.2, no public blobs)
+ └── Blob container "web-content" (private)
 ```
 
-The NSG is associated with the subnet. The number of VMs is set by the `vm_count` variable (default 2), using Terraform `count`.
+The NSG is associated with the subnet. The number of VMs is set by the `vm_count` variable (default 2), using Terraform `count`. The storage account name must be unique worldwide, so Terraform adds a random 6-character suffix (`stnginx<suffix>`).
 
 ## Repository layout
 
 ```text
-terraform/   infrastructure (network, firewall, public IPs, VMs, load balancer)
+terraform/   infrastructure (network, firewall, public IPs, VMs, load balancer, storage)
 ansible/     server configuration (Nginx and the web page, from a template)
 .github/     CI workflow (format, validate and syntax checks)
 ```
@@ -95,7 +98,7 @@ terraform apply lab.tfplan
 
 Read the plan before applying it: check how many resources are added, changed and destroyed.
 
-The outputs are `public_ip_addresses` (the VMs) and `lb_public_ip` (the load balancer).
+The outputs are `public_ip_addresses` (the VMs), `lb_public_ip` (the load balancer), `st_account_name` and `primary_blob_endpoint` (the storage account).
 
 ### 5. Configure the servers
 
@@ -131,7 +134,30 @@ for i in $(seq 1 40); do curl -s http://<LB_PUBLIC_IP> | grep -o 'vm-nginx-[0-9]
 
 You should see both `vm-nginx-1` and `vm-nginx-2`. The balancer chooses a VM by hashing the connection (addresses and ports), so the split is not an exact 50/50.
 
-### 7. Clean up
+### 7. Verify the storage account
+
+The container is private. Upload a test file, then compare anonymous access with a SAS link. Replace `<STORAGE_ACCOUNT>` with the `st_account_name` output.
+
+```bash
+echo "Hello from Blob Storage" > ~/hello.txt
+az storage blob upload --account-name <STORAGE_ACCOUNT> --container-name web-content --name hello.txt --file ~/hello.txt --auth-mode key
+```
+
+Anonymous access must be refused (`409`, `PublicAccessNotPermitted`):
+
+```bash
+curl -i https://<STORAGE_ACCOUNT>.blob.core.windows.net/web-content/hello.txt
+```
+
+A SAS link gives temporary, read-only access to that one file, without sharing the account key:
+
+```bash
+az storage blob generate-sas --account-name <STORAGE_ACCOUNT> --container-name web-content --name hello.txt --permissions r --expiry "$(date -u -d '+1 hour' '+%Y-%m-%dT%H:%MZ')" --https-only --full-uri --auth-mode key -o tsv
+```
+
+Treat the SAS URL as a secret until it expires: do not commit or share it. Delete the test file when you are done.
+
+### 8. Clean up
 
 ```bash
 cd ../terraform
@@ -156,6 +182,7 @@ It does not run `plan` or `apply` and does not connect to Azure, so it needs no 
 - State files, saved plans, `terraform.tfvars` and the real inventory are not committed.
 - HTTP (port 80) is open to the Internet on purpose, because this is a web server.
 - Host key checking stays enabled in Ansible.
+- The storage account refuses anonymous access to blobs (`allow_nested_items_to_be_public = false`), requires TLS 1.2 or newer, and the container is private.
 
 **Known limitations:**
 
@@ -163,6 +190,7 @@ It does not run `plan` or `apply` and does not connect to Azure, so it needs no 
 - Every VM also has its own public IP, only to keep SSH and Ansible simple. A production setup would remove them and use Azure Bastion or load balancer NAT rules.
 - A VPN exit IP is usually shared with other users, so a `/32` rule for it is less restrictive than it looks.
 - State is stored locally, so it is not suitable for teamwork. A remote backend with locking (for example Azure Storage) would be needed.
+- The storage account uses LRS replication (copies in one datacenter only) and is reachable from the Internet over HTTPS. Access in this lab uses the account key and SAS links; a production setup would use Microsoft Entra ID with RBAC roles and restrict the network with a firewall or private endpoint.
 
 ## Troubleshooting: SSH connection timed out
 
