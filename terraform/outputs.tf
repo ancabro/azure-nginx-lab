@@ -12,3 +12,13 @@ output "lb_public_ip" {
   description = "LB public IP address"
   value       = azurerm_public_ip.lb.ip_address
 }
+
+output "st_account_name" {
+  description = "storage account name"
+  value       = azurerm_storage_account.lab.name
+}
+
+output "primary_blob_endpoint" {
+  description = "blob address"
+  value       = azurerm_storage_account.lab.primary_blob_endpoint
+}
