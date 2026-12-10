@@ -11,6 +11,10 @@ terraform {
       source  = "hashicorp/local"
       version = "~> 2.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.0"
+    }
   }
 }
 
@@ -181,4 +185,26 @@ resource "azurerm_lb_rule" "lab" {
   frontend_ip_configuration_name = "frontend"
   backend_address_pool_ids       = [azurerm_lb_backend_address_pool.lab.id]
   probe_id                       = azurerm_lb_probe.lab.id
+}
+
+resource "random_string" "suffix" {
+  length  = 6
+  special = false
+  upper   = false
+}
+
+resource "azurerm_storage_account" "lab" {
+  name                            = "stnginx${random_string.suffix.result}"
+  resource_group_name             = data.azurerm_resource_group.lab.name
+  location                        = data.azurerm_resource_group.lab.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  allow_nested_items_to_be_public = false
+}
+
+resource "azurerm_storage_container" "lab" {
+  name                  = "web-content"
+  storage_account_id    = azurerm_storage_account.lab.id
+  container_access_type = "private"
 }
