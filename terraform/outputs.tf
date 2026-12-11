@@ -4,7 +4,7 @@ output "resource_group_location" {
 }
 
 output "public_ip_addresses" {
-  description = "public IP address"
+  description = "Public IP addresses of the web VMs"
   value       = azurerm_public_ip.lab[*].ip_address
 }
 

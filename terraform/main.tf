@@ -19,9 +19,16 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
+  features {
+    # Lab only: let "terraform destroy" stop protection and purge the backup data,
+    # otherwise the vault cannot be deleted. Do not use this in production.
+    recovery_service {
+      vm_backup_stop_protection_and_retain_data_on_destroy = false
+      purge_protected_items_from_vault_on_destroy          = true
+    }
+  }
 
-  # Conturile de sandbox nu au de obicei dreptul de a înregistra provideri Azure
+  # Sandbox accounts usually cannot register Azure resource providers
   resource_provider_registrations = "none"
 }
 
