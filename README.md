@@ -27,6 +27,9 @@ Storage Account (Standard, LRS, TLS 1.2, no public blobs)
 Monitoring
  ├── Log Analytics workspace  <── load balancer metrics (diagnostic setting)
  └── Action group (e-mail)    <── one CPU alert per VM (average > 80%)
+
+Backup
+ └── Recovery Services vault ── daily policy (10:30 UTC, 7 days kept) ── both VMs
 ```
 
 The NSG is associated with the subnet. The number of VMs is set by the `vm_count` variable (default 2), using Terraform `count`. The storage account name must be unique worldwide, so Terraform adds a random 6-character suffix (`stnginx<suffix>`).
@@ -175,7 +178,28 @@ az monitor action-group list --resource-group <RESOURCE_GROUP_NAME> -o table
 
 Metrics take a few minutes to appear in the workspace. Each alert evaluates the average CPU of one VM every 5 minutes over a 15-minute window.
 
-### 9. Clean up
+### 9. Verify backup
+
+Every VM is protected by the daily policy in the Recovery Services vault. The first backup is a full copy and takes 15 to 30 minutes on a small VM; later ones are incremental.
+
+```bash
+az backup item list --resource-group <RESOURCE_GROUP_NAME> --vault-name rsv-nginx-lab -o table
+az backup recoverypoint list --resource-group <RESOURCE_GROUP_NAME> --vault-name rsv-nginx-lab --container-name <CONTAINER_NAME> --item-name <ITEM_NAME> -o table
+```
+
+The backup time must be a full hour or a half hour (`HH:00` or `HH:30`) and is in UTC. A backup can also be started on demand from the portal (Backup items, then Backup now).
+
+To test a restore, restore the disks of one VM into a new disk (the running VM is not touched):
+
+```bash
+az backup restore restore-disks --resource-group <RESOURCE_GROUP_NAME> --vault-name rsv-nginx-lab \
+  --container-name vm-nginx-1 --item-name vm-nginx-1 --rp-name <RECOVERY_POINT_NAME> \
+  --storage-account <STORAGE_ACCOUNT_NAME> --target-resource-group <RESOURCE_GROUP_NAME>
+```
+
+The restore creates an unattached disk and a temporary container in the storage account. Neither is managed by Terraform, so delete both afterwards (`az disk delete` and `az storage container delete`).
+
+### 10. Clean up
 
 ```bash
 cd ../terraform
@@ -209,7 +233,8 @@ It does not run `plan` or `apply` and does not connect to Azure, so it needs no 
 - Every VM also has its own public IP, only to keep SSH and Ansible simple. A production setup would remove them and use Azure Bastion or load balancer NAT rules.
 - A VPN exit IP is usually shared with other users, so a `/32` rule for it is less restrictive than it looks.
 - State is stored locally, so it is not suitable for teamwork. A remote backend with locking (for example Azure Storage) would be needed.
-- Monitoring is basic: only load balancer metrics are collected, and there is a single alert type (CPU). There are no VM logs, no memory or disk alerts, and no backup yet.
+- Monitoring is basic: only load balancer metrics are collected, and there is a single alert type (CPU). There are no VM logs and no memory or disk alerts.
+- Backup keeps only 7 daily restore points. A restore of the OS disk of one VM was tested (the new disk appeared, and it was deleted afterwards), but a restored VM was never booted. A vault that holds restore points cannot be removed by a plain `terraform destroy`: stop the protection and delete the backup data first (soft delete keeps deleted data for 14 days).
 - The storage account uses LRS replication (copies in one datacenter only) and is reachable from the Internet over HTTPS. Access in this lab uses the account key and SAS links; a production setup would use Microsoft Entra ID with RBAC roles and restrict the network with a firewall or private endpoint.
 
 ## Troubleshooting: SSH connection timed out
