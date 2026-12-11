@@ -261,3 +261,33 @@ resource "azurerm_monitor_metric_alert" "cpu" {
   }
 }
 
+resource "azurerm_recovery_services_vault" "lab" {
+  name                = "rsv-nginx-lab"
+  location            = data.azurerm_resource_group.lab.location
+  resource_group_name = data.azurerm_resource_group.lab.name
+  sku                 = "Standard"
+}
+
+resource "azurerm_backup_policy_vm" "daily" {
+  name                = "policy-daily"
+  resource_group_name = data.azurerm_resource_group.lab.name
+  recovery_vault_name = azurerm_recovery_services_vault.lab.name
+
+  backup {
+    frequency = "Daily"
+    time      = "10:30"
+  }
+
+  retention_daily {
+    count = 7
+  }
+}
+
+resource "azurerm_backup_protected_vm" "lab" {
+  count               = var.vm_count
+  resource_group_name = data.azurerm_resource_group.lab.name
+  recovery_vault_name = azurerm_recovery_services_vault.lab.name
+  source_vm_id        = azurerm_linux_virtual_machine.lab[count.index].id
+  backup_policy_id    = azurerm_backup_policy_vm.daily.id
+}
+
